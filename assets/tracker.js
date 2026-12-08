@@ -267,25 +267,53 @@ function ordinal(n){
   const suffix=n>=11 && n<=13?'th':({1:'st',2:'nd',3:'rd'}[n%10]||'th');
   return n+suffix;
 }
+// Anchor patterns to the calendar so a new winner never restyles older years.
+const recordStyles=['Grid','Horizontal','Reverse diagonal','Vertical','Diagonal','Solid','Dots','Crosses'];
+function recordStyle(year){
+  const n=recordStyles.length;
+  return recordStyles[((year-2021)%n+n)%n];
+}
+
+function recordPattern(id,colour,style){
+  const angles={'Diagonal':45,'Reverse diagonal':-45,'Horizontal':90};
+  let marks='<rect width="2" height="7"/><rect x="2" width="1" height="7" fill="white"/>';
+  if(style==='Dots')marks='<circle cx="3.5" cy="3.5" r="1.8"/>';
+  if(style==='Grid')marks='<path d="M0 0H7V1.5H1.5V7H0Z"/>';
+  if(style==='Crosses')marks='<path d="M1 3H3V1H4V3H6V4H4V6H3V4H1Z"/>';
+  return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="7" height="7" patternTransform="rotate(${angles[style]??0})">
+    <rect width="7" height="7" fill="${colour}"/><g fill="#172a26" opacity=".65">${marks}</g></pattern>`;
+}
+
 function recordPage(){
   const d=state.data,mode=state.records;
   const tabs=`<div class="tabs" aria-label="Record type">${[['dates','Date records'],['top','Top 30 days'],['periods','Periods & streaks']].map(([v,label])=>`<button data-records="${v}" aria-pressed="${mode===v}" class="${mode===v?'active':''}">${label}</button>`).join('')}</div>`;
   let contents='';
   if (mode==='dates'){
     const winnersTable=`<div class="tablewrap"><table><thead><tr><th>Day of month</th><th class="num">Record</th><th>Set on</th></tr></thead><tbody>${d.records.map((w,i)=>`<tr><td>${ordinal(i+1)}</td><td class="num emphasis">${val(w[0]?.steps)}</td><td>${w.map(r=>monthDate(r.date)+(r.date===d.newestDateRecord?' <span class="pill" title="Most recently set day-of-month record">New</span>':'')).join(', ')||'—'}</td></tr>`).join('')}</tbody></table></div>`;
-    const stripeId=colour=>'record-2025-'+colour.slice(1);
-    const stripes=monthColours.map(colour=>`<pattern id="${stripeId(colour)}" patternUnits="userSpaceOnUse" width="7" height="7" patternTransform="rotate(45)">
-      <rect width="7" height="7" fill="${colour}"/><rect width="2" height="7" fill="#172a26" fill-opacity=".65"/>
-      <rect x="2" width="1" height="7" fill="white" fill-opacity=".65"/></pattern>`).join('');
+    const fills=new Map();
+    const years=new Set();
+    function recordFill(year,colour){
+      const style=recordStyle(year);
+      if(style==='Solid')return colour;
+      const id='record-'+year+'-'+colour.slice(1);
+      if(!fills.has(id))fills.set(id,recordPattern(id,colour,style));
+      return `url(#${id})`;
+    }
     const labels=d.records.map((winners,i)=>({
-      name:'Day '+(i+1),axis:i+1,
+      name:['Day '+(i+1),...winners.map(r=>S.dateName(r.date))].join(' · '),axis:i+1,
       colours:winners.map(({date})=>{
-        const colour=monthColour(date);
-        return date.startsWith('2025-') ? `url(#${stripeId(colour)})` : colour;
+        const year=Number(date.slice(0,4));
+        years.add(year);
+        return recordFill(year,monthColour(date));
       })
     }));
-    contents=`<div class="content-grid"><section class="card">${cardHead('Day-of-month records','Highest count recorded on each of the 31 dates. Diagonal stripes mark 2025 records.') }
-    ${chart(labels,[{name:'Record',type:'bar',values:d.records.map(w=>w[0]?.steps??null)}],{days:true,aria:'All-time records by day of the month',defs:stripes})}${winnersTable}</section>
+    const legend=[...years].sort((a,b)=>a-b).map(year=>{
+      const fill=recordFill(year,'#91a9a1');
+      return `<span><svg width="26" height="18" aria-hidden="true"><rect width="26" height="18" rx="3" fill="${fill}"/></svg>${year} · ${recordStyle(year)}</span>`;
+    }).join('');
+    contents=`<div class="content-grid"><section class="card">${cardHead('Day-of-month records','Colour shows the Augis month. Pattern shows the year. Tied dates share a bar.') }
+    ${legend ? `<div class="legend" role="group" aria-label="Record years">${legend}</div>` : ''}
+    ${chart(labels,[{name:'Record',type:'bar',values:d.records.map(w=>w[0]?.steps??null)}],{days:true,aria:'All-time records by day of the month',defs:[...fills.values()].join('')})}${winnersTable}</section>
     <section class="card">${cardHead('Records by month','Tied dates credit each holder.')}<div class="record-list">${[...d.recordCounts].sort((a,b)=>b[1]-a[1]||b[0].localeCompare(a[0])).map(([m,n])=>`<div class="record-chip" style="${monthStyle(m)}"><strong>${n} ${n===1?'record':'records'}</strong><span class="sub">${S.monthName(m,true)}</span></div>`).join('')}</div></section></div>`;
   }else if(mode==='top'){
     const cutoff=d.top[29]?.steps??0;
