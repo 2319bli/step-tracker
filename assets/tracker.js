@@ -48,7 +48,7 @@ function logTable(rows, includeEdit=true){
   </tbody></table></div>`;
 }
 // Draw real calendar positions, including unlogged days, with breaks across missing values.
-function chart(labels,series,{compact=false,days=false,aria='Step chart',defs=''}={}){
+function chart(labels,series,{compact=false,days=false,aria='Step chart',defs='',pointUnit=''}={}){
   if (!labels.length||!series.some(s=>s.values.some(Number.isFinite))) return empty('No entries for this chart.');
   const w=compact?400:790,h=compact?212:255,L=43,R=9,T=12,B=27,pw=w-L-R,ph=h-T-B;
   const max=Math.max(1,...series.flatMap(s=>s.values).filter(Number.isFinite)), rough=max/4;
@@ -69,14 +69,18 @@ function chart(labels,series,{compact=false,days=false,aria='Step chart',defs=''
         colours.forEach((colour,j)=>{visual+=`<rect x="${x(i)-bw/2+j*width}" y="${y(v)}" width="${width}" height="${T+ph-y(v)}" rx="${colours.length===1?Math.min(3,bw/3):0}" fill="${colour}"/>`;});
       });
     }else{
+      if(pointUnit)visual+='<g class="month-line">';
       let path='',start=true;
       s.values.forEach((v,i)=>{if(v==null){start=true;return;}path+=(start?'M':'L')+x(i).toFixed(2)+' '+y(v).toFixed(2)+' ';if(start && (i+1===s.values.length || s.values[i+1]==null))visual+=`<circle cx="${x(i)}" cy="${y(v)}" r="2.6" fill="${s.colour}"/>`;start=false;});
       visual+=`<path class="series-line" d="${path}" fill="none" stroke="${s.colour}" stroke-width="2.5" stroke-dasharray="${s.dash||'none'}" stroke-linejoin="round" stroke-linecap="round"/>`;
+      if(pointUnit)visual+='</g>';
     }
   }
-  const readings=labels.map((d,i)=>[d.name,...series.filter(s=>s.values[i]!=null).map(s=>s.name+' '+S.fmt(s.values[i]))].join(' · '));
-  const token=charts.push({readings,L,R,w,labels:labels.length,active:0})-1;
-  return `<div class="chartwrap" data-chart="${token}"><svg class="chart plot-hit" tabindex="0" role="img" aria-label="${aria}. Use left and right arrow keys to inspect values." viewBox="0 0 ${w} ${h}">${visual}<line class="cross" y1="${T}" y2="${T+ph}" stroke="#587465" visibility="hidden"/></svg><div class="chart-tooltip"></div></div>`;
+  const readings=pointUnit ? null : labels.map((d,i)=>[d.name,...series.filter(s=>s.values[i]!=null).map(s=>s.name+' '+S.fmt(s.values[i]))].join(' · '));
+  const token=charts.push({readings,L,R,w,h,x,y,series,pointUnit,labels:labels.length,active:0})-1;
+  const help=pointUnit?' Use up and down arrow keys to change month.':'';
+  const marker=pointUnit?'<circle class="month-point" r="4" stroke="#193c32" stroke-width="1.5" visibility="hidden"/>':'';
+  return `<div class="chartwrap${pointUnit?' month-comparison':''}" data-chart="${token}"><svg class="chart plot-hit" tabindex="0" role="img" aria-label="${aria}. Use left and right arrow keys to inspect values.${help}" viewBox="0 0 ${w} ${h}">${visual}<line class="cross" y1="${T}" y2="${T+ph}" stroke="#587465" visibility="hidden"/>${marker}</svg><div class="chart-tooltip"></div></div>`;
 }
 let charts=[];
 function trendChart(){
@@ -250,7 +254,7 @@ function comparison(){
   }).join('')}${average?'':`<td class="num emphasis">${val(d.records[i][0]?.steps)}</td>`}</tr>`).join('')}</tbody></table></div>`:empty('Select at least one month.');
   return head('Compare months','Compare the same day of each month across your step history.')+`<div class="section-stack"><section class="card">
     ${cardHead('Monthly comparison','',controls)}<details id="month-choices" ${state.choicesOpen?'open':''}><summary>Choose months (${months.length})</summary><div class="checks">${monthChecks}</div><div class="actions" style="margin-top:10px">${quiet('all-months','Select all')}${quiet('clear-months','Clear')}</div></details>
-    ${chart(dayLabels,series,{days:true,aria:average?'Monthly cumulative averages':'Daily steps by month'})}
+    ${chart(dayLabels,series,{days:true,pointUnit:average?'avg':'steps',aria:average?'Monthly cumulative averages':'Daily steps by month'})}
     <div class="comparison-legend">${series.map(s=>`<span><svg class="line-key" viewBox="0 0 26 8" aria-hidden="true"><path class="series-line" d="M2 4h22" stroke="${s.colour}" stroke-width="3" stroke-dasharray="${s.dash}" stroke-linecap="round"/></svg>${s.name}</span>`).join('')}</div></section>
     <section class="card">${cardHead(average?'Cumulative averages by day':'Raw step totals by day',average?'Average of recorded entries from the first of the month through each date.':'Highlighted values hold the all-time record for that day of the month.')}${matrix}</section></div>`;
 }
@@ -352,6 +356,80 @@ function updateData(raw){
   if (state.logMonth!=='all'&&!months.includes(state.logMonth))state.logMonth='all';
   state.compare=state.compare.filter(m=>months.includes(m));
 }
+// Follow the line between day ticks, but always report the actual daily value.
+function nearestMonth(c,available,day,px,py){
+  const dx=(px-c.x(day))/(c.x(1)-c.x(0));
+  let best=null,distance=Infinity;
+  for(const month of available){
+    const value=month.values[day];
+    const next=month.values[day+Math.sign(dx)];
+    const lineY=next==null ? c.y(value) : c.y(value+(next-value)*Math.abs(dx));
+    const gap=Math.abs(py-lineY);
+    if(gap<=distance){best=month;distance=gap;}
+  }
+  return best;
+}
+
+function bindChart(box,c){
+  const svg=box.querySelector('svg'),tip=box.querySelector('.chart-tooltip'),line=box.querySelector('.cross');
+  const marker=svg.querySelector('.month-point'),lines=svg.querySelectorAll('.month-line');
+  const label=svg.getAttribute('aria-label');
+  let selected=null;
+  function hide(){
+    tip.classList.remove('active');
+    line.setAttribute('visibility','hidden');
+    marker?.setAttribute('visibility','hidden');
+    svg.classList.remove('inspecting');
+    svg.setAttribute('aria-label',label);
+  }
+  function inspect(index,pointer=null,direction=0){
+    const day=Math.max(0,Math.min(c.labels-1,index)),x=c.x(day);
+    const previousDay=c.active;
+    c.active=day;
+    let text=c.readings?.[day],top=3;
+    if(marker){
+      const available=c.series.filter(s=>s.values[day]!=null);
+      if(!available.length){hide();return;}
+      const previous=selected;
+      if(pointer)selected=nearestMonth(c,available,day,pointer.x,pointer.y);
+      else {
+        const current=available.indexOf(selected);
+        selected=current<0 ? available.at(-1) : available[(current+direction+available.length)%available.length];
+      }
+      if(previous===selected && previousDay===day && tip.classList.contains('active'))return;
+      const value=selected.values[day],y=c.y(value);
+      text=`${day+1} ${selected.name} · ${S.fmt(value)} ${c.pointUnit}`;
+      if(previous!==selected){
+        lines[c.series.indexOf(previous)]?.classList.remove('selected-month');
+        lines[c.series.indexOf(selected)].classList.add('selected-month');
+      }
+      svg.classList.add('inspecting');
+      marker.setAttribute('cx',x);marker.setAttribute('cy',y);
+      marker.setAttribute('fill',selected.colour);marker.setAttribute('visibility','visible');
+      tip.style.setProperty('--month-colour',selected.colour);
+      const pointY=y*svg.clientHeight/c.h;
+      top=pointY<48 ? pointY+12 : pointY-42;
+    }
+    line.setAttribute('x1',x);line.setAttribute('x2',x);line.setAttribute('visibility','visible');
+    tip.textContent=text;tip.classList.add('active');tip.style.top=top+'px';
+    tip.style.left=Math.max(0,Math.min(box.clientWidth-tip.offsetWidth,x*box.clientWidth/c.w-tip.offsetWidth/2))+'px';
+    svg.setAttribute('aria-label',text);
+  }
+  function point(e){
+    const r=svg.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*c.w,y=(e.clientY-r.top)/r.height*c.h;
+    inspect(Math.floor((x-c.L)/(c.w-c.L-c.R)*c.labels),{x,y});
+  }
+  svg.onpointermove=point;
+  if(marker)svg.onpointerdown=point;
+  svg.onpointerleave=e=>{if(!marker || e.pointerType!=='touch')hide();};
+  svg.onpointercancel=hide;svg.onblur=hide;svg.onfocus=()=>inspect(c.active);
+  svg.onkeydown=e=>{
+    if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();inspect(c.active+(e.key==='ArrowRight'?1:-1));}
+    if(marker && (e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();inspect(c.active,null,e.key==='ArrowUp'?1:-1);}
+    if(e.key==='Escape')hide();
+  };
+}
+
 function render(){
   if (!state.data)return;
   showCloudStatus();
@@ -360,19 +438,7 @@ function render(){
   for(const a of document.querySelectorAll('nav a')){if(a.hash==='#'+state.view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
   charts=[];const views={overview,weekly:weeklyPage,log:dailyLog,compare:comparison,records:recordPage};
   $('main').innerHTML=views[state.view]();
-  for(const box of document.querySelectorAll('[data-chart]')){
-    const svg=box.querySelector('svg'),tip=box.querySelector('.chart-tooltip'),line=box.querySelector('.cross'),c=charts[+box.dataset.chart];
-    const inspect=(index)=>{
-      c.active=Math.max(0,Math.min(c.labels-1,index));const x=c.L+(c.active+.5)*(c.w-c.L-c.R)/c.labels;
-      line.setAttribute('x1',x);line.setAttribute('x2',x);line.setAttribute('visibility','visible');
-      tip.textContent=c.readings[c.active];tip.classList.add('active');tip.style.top='3px';tip.style.left=Math.max(0,Math.min(box.clientWidth-tip.offsetWidth,x*box.clientWidth/c.w-tip.offsetWidth/2))+'px';
-      svg.setAttribute('aria-label',c.readings[c.active]);
-    };
-    const hide=()=>{tip.classList.remove('active');line.setAttribute('visibility','hidden');};
-    svg.onpointermove=e=>{const r=svg.getBoundingClientRect();inspect(Math.floor(((e.clientX-r.left)/r.width*c.w-c.L)/(c.w-c.L-c.R)*c.labels));};
-    svg.onpointerleave=hide;svg.onblur=hide;svg.onfocus=()=>inspect(c.active);
-    svg.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();inspect(c.active+(e.key==='ArrowRight'?1:-1));}};
-  }
+  for(const box of document.querySelectorAll('[data-chart]'))bindChart(box,charts[+box.dataset.chart]);
   if($('month-choices'))$('month-choices').ontoggle=e=>{state.choicesOpen=e.target.open;};
 }
 const importedScript=document.getElementById('imported-steps');

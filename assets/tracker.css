@@ -70,6 +70,13 @@ dialog{width:min(420px,calc(100% - 32px));border:1px solid var(--line);border-ra
 .checks label { border-bottom: 2px solid var(--month-colour); }
 .line-key { width: 26px; height: 8px; overflow: visible; }
 .series-line { filter: drop-shadow(0 .6px .45px #172a2680); }
+.chart.inspecting .month-line:not(.selected-month) { opacity:.2; }
+.chart.inspecting .selected-month .series-line { stroke-width:3; }
+.month-comparison .chart-tooltip { white-space:nowrap; max-width:none; font-variant-numeric:tabular-nums; }
+.month-comparison .chart-tooltip::before {
+  content:""; display:inline-block; width:9px; height:9px; margin-right:7px;
+  border-radius:50%; background:var(--month-colour); box-shadow:0 0 0 1px #fff8;
+}
 .month-swatch { box-shadow: inset 0 0 0 1px #172a262b; }
 .dash { border-color: #384a48; }
 
