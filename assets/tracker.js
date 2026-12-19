@@ -3,6 +3,8 @@ const S = StepStats, $ = id => document.getElementById(id);
 const DAY = {day:'numeric',month:'short'}, WEEK = {weekday:'short'};
 const state = {raw:{}, data:null, month:'', view:'overview', compare:[], mode:'average', range:'month', from:'', to:'', logMonth:'all', page:0, records:'dates'};
 const weekly = {start:null, period:'all', month:'', year:'', from:null, to:null};
+const averages = {year:'', end:'', monthOpen:false, weekOpen:false};
+const narrowChart = window.matchMedia?.('(max-width: 670px)');
 const weekdayNames = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 // Calendar-month accents match Augis viewer/views.py, MONTH_BORDER_COLORS.
 const monthColours = ['#25d2c8', '#0158f2', '#7d00ff', '#ff00ed', '#ff006d', '#1aff00', '#c1fe00', '#fee200', '#ffc500', '#ff5900', '#91c6bb', '#8e8e8e'];
@@ -48,16 +50,18 @@ function logTable(rows, includeEdit=true){
   </tbody></table></div>`;
 }
 // Draw real calendar positions, including unlogged days, with breaks across missing values.
-function chart(labels,series,{compact=false,days=false,aria='Step chart',defs='',pointUnit=''}={}){
+function chart(labels,series,{compact=false,days=false,aria='Step chart',defs='',pointUnit='',reference=null,monthly=false}={}){
   if (!labels.length||!series.some(s=>s.values.some(Number.isFinite))) return empty('No entries for this chart.');
-  const w=compact?400:790,h=compact?212:255,L=43,R=9,T=12,B=27,pw=w-L-R,ph=h-T-B;
+  const w=compact?400:790,h=compact?212:reference!=null?190:255,L=43,R=reference!=null?21:9,T=monthly?20:12,B=27,pw=w-L-R,ph=h-T-B;
   const max=Math.max(1,...series.flatMap(s=>s.values).filter(Number.isFinite)), rough=max/4;
   const power=10**Math.floor(Math.log10(rough)), step=[1,2,2.5,5,10].map(x=>x*power).find(x=>x>=rough), ceil=Math.ceil(max/step)*step;
   const x=i=>L+(i+.5)*pw/labels.length, y=v=>T+ph-ph*v/ceil, bw=Math.max(.5,pw/labels.length*.72);
   let visual=defs ? `<defs>${defs}</defs>` : '';
+  let barValues='';
   for(let a=0;a<=ceil;a+=step) visual+=`<line x1="${L}" x2="${w-R}" y1="${y(a)}" y2="${y(a)}" stroke="#dce4dc" stroke-dasharray="3 4"/><text x="${L-7}" y="${y(a)+4}" text-anchor="end">${a>=1000?(a/1000)+'k':a}</text>`;
   const indexLabels=new Set([0,labels.length-1]);
-  if(days && labels.length<=31){for(let i=4;i<labels.length-2;i+=5)indexLabels.add(i);}
+  if(monthly){labels.forEach((_,i)=>indexLabels.add(i));}
+  else if(days && labels.length<=31){for(let i=4;i<labels.length-2;i+=5)indexLabels.add(i);}
   else {const count=compact?4:6;for(let n=1;n<count;n++)indexLabels.add(Math.round((labels.length-1)*n/count));}
   for(const i of indexLabels)visual+=`<text x="${x(i)}" y="${h-5}" text-anchor="middle">${labels[i].axis}</text>`;
   for(const s of series){
@@ -67,6 +71,7 @@ function chart(labels,series,{compact=false,days=false,aria='Step chart',defs=''
         // Divide a record bar equally between months that jointly hold the high.
         const colours=labels[i].colours||[s.colour], width=bw/colours.length;
         colours.forEach((colour,j)=>{visual+=`<rect x="${x(i)-bw/2+j*width}" y="${y(v)}" width="${width}" height="${T+ph-y(v)}" rx="${colours.length===1?Math.min(3,bw/3):0}" fill="${colour}"/>`;});
+        if(monthly && !compact)barValues+=`<text class="bar-value" x="${x(i)}" y="${y(v)-5}" text-anchor="middle">${S.fmt(v)}</text>`;
       });
     }else{
       if(pointUnit)visual+='<g class="month-line">';
@@ -76,7 +81,9 @@ function chart(labels,series,{compact=false,days=false,aria='Step chart',defs=''
       if(pointUnit)visual+='</g>';
     }
   }
-  const readings=pointUnit ? null : labels.map((d,i)=>[d.name,...series.filter(s=>s.values[i]!=null).map(s=>s.name+' '+S.fmt(s.values[i]))].join(' · '));
+  if(reference!=null)visual+=`<line class="period-mean" x1="${L}" x2="${w-R}" y1="${y(reference)}" y2="${y(reference)}" stroke="#384a48" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+  visual+=barValues;
+  const readings=pointUnit ? null : labels.map((d,i)=>d.reading??[d.name,...series.filter(s=>s.values[i]!=null).map(s=>s.name+' '+S.fmt(s.values[i]))].join(' · '));
   const token=charts.push({readings,L,R,w,h,x,y,series,pointUnit,labels:labels.length,active:0})-1;
   const help=pointUnit?' Use up and down arrow keys to change month.':'';
   const marker=pointUnit?'<circle class="month-point" r="4" stroke="#193c32" stroke-width="1.5" visibility="hidden"/>':'';
@@ -214,6 +221,65 @@ function weeklyPage(){
     <div><dt>Daily average</dt><dd>${val(logged.length?total/logged.length:null)}</dd></div></dl>
     <table class="week-table"><thead><tr><th>Day</th><th>Date</th><th class="num">Steps</th></tr></thead><tbody>${rows}</tbody></table></section>
     ${weekdayPanel()}</div>`;
+}
+function averagePicker(key,choices,selected,format){
+  const index=choices.indexOf(selected),year=key==='year';
+  const period=year?'year':'month';
+  const arrow=(delta,label,iconName)=>`<button class="icon-button" data-shift="${delta}" aria-label="${label} ${period}" ${choices[index+delta]?'':'disabled'}>${icon(iconName)}</button>`;
+  return `<div class="month-picker average-picker">${arrow(-1,'Previous','left')}
+    <select id="average-${key}" aria-label="${year?'Calendar year':'Six-month period'}">
+      ${[...choices].reverse().map(v=>option(v,format(v),selected)).join('')}
+    </select>${arrow(1,'Next','right')}</div>`;
+}
+function shortWeek({start,end}){
+  if(start===end)return S.show(start,DAY);
+  if(S.monthOf(start)===S.monthOf(end))return S.dayOf(start)+'–'+S.show(end,DAY);
+  return S.show(start,DAY)+' – '+S.show(end,DAY);
+}
+function averagePanel(unit,from,to,picker){
+  const monthly=unit==='month', title=monthly?'Monthly averages':'Weekly averages';
+  const {groups,count,average}=S.periodAverages(state.data.rows,from,to,unit);
+  const labels=groups.map(group=>{
+    const {start,logged,days,average}=group;
+    const name=monthly?S.monthName(S.monthOf(start),true):shortWeek(group);
+    const axis=monthly?S.show(start,{month:'short'}).slice(0,3):S.show(start,DAY);
+    const detail=logged?`${val(average)}/day · ${logged}/${days} days`:'No entries';
+    return {axis,colours:[monthColour(start)],reading:`${name} · ${detail}`};
+  });
+  const plot=chart(labels,[{name:'Steps per day',type:'bar',values:groups.map(g=>g.average)}],{
+    monthly,reference:average,compact:narrowChart?.matches,aria:title+' in steps per logged day'
+  });
+  const summary=count?`<i class="dash"></i> ${val(average)} steps/day · ${count} ${count===1?'day':'days'} logged`:'';
+  const rows=groups.map(g=>{
+    const name=monthly?S.monthName(S.monthOf(g.start)):rangeName(g);
+    return `<tr><th scope="row"><span class="month-date" style="${monthStyle(g.start)}">${name}</span></th>
+      <td class="num">${g.logged} / ${g.days}</td><td class="num">${val(g.logged?g.steps:null)}</td>
+      <td class="num emphasis">${val(g.average)}</td></tr>`;
+  }).join('');
+  return `<section class="card average-panel">
+    ${cardHead(title,summary,picker)}${plot}
+    ${monthly?'':'<p class="caption">Weeks run Monday to Sunday. Only dates inside the selected six months count.</p>'}
+    <details data-breakdown="${unit}" ${averages[unit+'Open']?'open':''}><summary>${monthly?'Monthly':'Weekly'} breakdown</summary>
+      <div class="tablewrap" tabindex="0" aria-label="${title}"><table class="week-table">
+        <thead><tr><th>${monthly?'Month':'Week'}</th><th class="num">Days logged</th><th class="num">Total steps</th><th class="num">Steps per day</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>
+    </details></section>`;
+}
+function averagesPage(){
+  const heading=head('Averages','Steps per logged day. Missing days are skipped and logged zeros count.');
+  const {months,last}=state.data;
+  if(!last)return heading+empty('Log a day to see monthly and weekly averages.');
+  const years=[...new Set(months.map(m=>m.slice(0,4)))];
+  const ends=[months[0]];
+  while(ends.at(-1)<months.at(-1))ends.push(S.shiftMonth(ends.at(-1),1));
+  const year=years.includes(averages.year)?averages.year:years.at(-1);
+  const end=ends.includes(averages.end)?averages.end:ends.at(-1);
+  const yearPicker=averagePicker('year',years,year,y=>y);
+  const endPicker=averagePicker('end',ends,end,m=>S.monthName(S.shiftMonth(m,-5),true)+' – '+S.monthName(m,true));
+  return heading+`<div class="section-stack">
+    ${averagePanel('month',year+'-01-01',year+'-12-31',yearPicker)}
+    ${averagePanel('week',S.shiftMonth(end,-5)+'-01',S.dayIn(end,S.lastDay(end)),endPicker)}
+  </div>`;
 }
 function dailyLog(){
   const d=state.data, rows=state.logMonth==='all'?d.rows:(d.byMonth.get(state.logMonth)||[]), reversed=[...rows].reverse(), pages=Math.max(1,Math.ceil(rows.length/31));
@@ -420,8 +486,9 @@ function bindChart(box,c){
     inspect(Math.floor((x-c.L)/(c.w-c.L-c.R)*c.labels),{x,y});
   }
   svg.onpointermove=point;
-  if(marker)svg.onpointerdown=point;
-  svg.onpointerleave=e=>{if(!marker || e.pointerType!=='touch')hide();};
+  const tap=marker || box.closest('.average-panel');
+  if(tap)svg.onpointerdown=point;
+  svg.onpointerleave=e=>{if(!tap || e.pointerType!=='touch')hide();};
   svg.onpointercancel=hide;svg.onblur=hide;svg.onfocus=()=>inspect(c.active);
   svg.onkeydown=e=>{
     if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();inspect(c.active+(e.key==='ArrowRight'?1:-1));}
@@ -434,13 +501,18 @@ function render(){
   if (!state.data)return;
   showCloudStatus();
   state.view=location.hash.slice(1);
-  if(!['overview','weekly','log','compare','records'].includes(state.view))state.view='overview';
+  const views={overview,weekly:weeklyPage,averages:averagesPage,log:dailyLog,compare:comparison,records:recordPage};
+  if(!Object.hasOwn(views,state.view))state.view='overview';
   for(const a of document.querySelectorAll('nav a')){if(a.hash==='#'+state.view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
-  charts=[];const views={overview,weekly:weeklyPage,log:dailyLog,compare:comparison,records:recordPage};
+  charts=[];
   $('main').innerHTML=views[state.view]();
   for(const box of document.querySelectorAll('[data-chart]'))bindChart(box,charts[+box.dataset.chart]);
   if($('month-choices'))$('month-choices').ontoggle=e=>{state.choicesOpen=e.target.open;};
+  for(const details of document.querySelectorAll('[data-breakdown]')){
+    details.ontoggle=()=>{averages[details.dataset.breakdown+'Open']=details.open;};
+  }
 }
+narrowChart?.addEventListener('change',()=>{if(state.view==='averages')render();});
 const importedScript=document.getElementById('imported-steps');
 let published=null;
 const localKey='steptracker.pages.v1.'+(importedScript?.dataset.snapshot||'public');
@@ -615,6 +687,14 @@ $('remove').onclick=()=>{
 };
 $('main').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.shift){
+    const picker=b.parentElement.querySelector('select');
+    picker.selectedIndex-=Number(b.dataset.shift);
+    picker.dispatchEvent(new Event('change',{bubbles:true}));
+    const next=$(picker.id).parentElement.querySelector(`[data-shift="${b.dataset.shift}"]`);
+    if(!next.disabled)next.focus({preventScroll:true});
+    return;
+  }
   if(b.dataset.legacy){resolveLegacy(b).catch(err=>toast(err.message));return;}
   if(b.dataset.edit){edit(b.dataset.edit);return;}
   if(b.dataset.mode)state.mode=b.dataset.mode;
@@ -641,6 +721,8 @@ $('main').onclick=e=>{
 };
 $('main').onchange=e=>{
   const target=e.target;
+  if(target.id==='average-year')averages.year=target.value;
+  if(target.id==='average-end')averages.end=target.value;
   if(target.id==='week-date' && target.value && target.validity.valid){
     const start=S.startOfWeek(target.value);
     weekly.start=start===weekBounds().latest ? null : start;

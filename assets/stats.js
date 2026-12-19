@@ -21,6 +21,33 @@ const StepStats = (() => {
   const sum = rows => rows.reduce((s,r)=>s+r.steps,0);
   const weekdayIndex = date => (parse(date).getUTCDay()+6)%7;
   const startOfWeek = date => add(date,-weekdayIndex(date));
+  function shiftMonth(month, offset) {
+    const d=parse(month+'-01');
+    d.setUTCMonth(d.getUTCMonth()+offset);
+    return monthOf(iso(d));
+  }
+  // Keep empty calendar slots and clip the first and last weeks to the chosen dates.
+  function periodAverages(rows, from, to, unit) {
+    const groups=[];
+    let index=0, total=0, count=0;
+    while(index<rows.length && rows[index].date<from)index++;
+    for(let start=from;start<=to;){
+      const month=monthOf(start);
+      const boundary=unit==='week' ? add(startOfWeek(start),6) : dayIn(month,lastDay(month));
+      const end=boundary>=start && boundary<to ? boundary : to;
+      const days=1+(parse(end)-parse(start))/86400000;
+      const first=index;
+      let steps=0;
+      while(index<rows.length && rows[index].date<=end)steps+=rows[index++].steps;
+      const logged=index-first;
+      groups.push({start,end,days,logged,steps,average:logged ? steps/logged : null});
+      total+=steps;
+      count+=logged;
+      if(end===to)break;
+      start=add(end,1);
+    }
+    return {groups,count,average:count ? total/count : null};
+  }
   function weekdayAverages(rows, from, to) {
     const groups=Array.from({length:7},()=>({total:0,count:0}));
     for (const row of rows) {
@@ -91,6 +118,6 @@ const StepStats = (() => {
     }
     return best;
   }
-  return {fmt,parse,iso,add,dayOf,monthOf,lastDay,dayIn,show,dateName,monthName,today,sum,analyse,bestWindow,startOfWeek,weekdayAverages};
+  return {fmt,parse,iso,add,dayOf,monthOf,lastDay,dayIn,show,dateName,monthName,today,sum,analyse,bestWindow,startOfWeek,weekdayAverages,shiftMonth,periodAverages};
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports=StepStats;
