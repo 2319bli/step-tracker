@@ -24,7 +24,7 @@ def serve(route):
     path = urlsplit(route.request.url).path
     if path == "/":
         route.fulfill(content_type="text/html", body=html)
-    elif path in ("/assets/tracker.js", "/assets/tracker.css", "/assets/stats.js", "/assets/favicon.svg"):
+    elif path in ("/assets/tracker.js", "/assets/tracker.css", "/assets/stats.js", "/assets/guess.js", "/assets/favicon.svg"):
         route.fulfill(path=ROOT / path[1:])
     else:
         route.abort()

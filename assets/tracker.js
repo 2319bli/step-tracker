@@ -497,14 +497,82 @@ function bindChart(box,c){
   };
 }
 
+let game=null, liveHistory=null;
+function gameScene(){
+  return `<svg class="game-scene" viewBox="0 0 420 220" aria-hidden="true">
+    <circle cx="302" cy="86" r="54" fill="var(--month-colour)" stroke="#ffffff24" stroke-width="14"/>
+    <path d="M159 85q8-3 13 5q4-8 13-7m12-29q6-2 10 4q4-6 11-5" stroke="#d3edda" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <path fill="#31665b" d="M45 220l112-90 26 6 47-43 67 51 83-45 40 21v100Z"/>
+    <path fill="#518974" d="M88 220l65-54 19 4 58-77-13 48 64 59 74-53 65-4v77Z"/>
+    <path fill="#194c43" d="M65 220l100-68 32 9 53-36 58 36 78-48 34 18v89Z"/>
+    <path fill="#79ad80" d="M0 220Q62 186 179 176C263 169 289 123 355 123Q388 125 420 140V220Z"/>
+    <path fill="#397960" d="M45 220Q240 194 313 154Q360 133 420 145V220Z"/>
+    <path fill="none" d="M159 224C158 184 318 196 285 167S350 141 353 124" stroke="#effdc9" stroke-width="3" stroke-linecap="round" stroke-dasharray="6 7"/>
+    <path d="M353 124V77" stroke="white" stroke-width="3"/>
+    <path d="M354 77l35 10-35 11Z" fill="#c2f584"/>
+    <g fill="#103e36"><defs><path id="pine" d="M0 0l-11 24h5l-10 19h12v10h8V43h12L6 24h5Z"/></defs>
+      <use href="#pine" transform="translate(391 134) scale(1.5)"/><use href="#pine" transform="translate(365 159)"/>
+      <use href="#pine" transform="translate(119 145) scale(.9)"/><use href="#pine" transform="translate(100 162) scale(.6)"/>
+      <path d="M0 220v-33q72-16 153 33Zm261 0q94-31 159-26v26Z"/>
+    </g>
+  </svg>`;
+}
+function guessPage(){
+  const title=head('Guess That Step','How many steps did you walk on each date?');
+  if(!game){
+    if(importedScript)return title+`<p>Play with the latest Cloudflare records on <a href="https://2319bli.github.io/step-tracker/#guess">live StepTracker</a>.</p>`;
+    if(!liveHistory)return title+empty('Connect to Cloudflare to start a game with live step counts.')+quiet('retry','Try again');
+    game=StepGame.start(liveHistory,S.today());
+    if(!game)return title+empty('The game needs at least one logged day before today.');
+  }
+  const {rounds,index,score}=game, round=rounds[index];
+  const result=round?.result, total=rounds.length;
+  let content;
+  if(!round){
+    const rows=rounds.map(({date,steps,result:r})=>`<tr><th scope="row">${monthDate(date)}</th>
+      <td class="num">${val(r.value)}</td><td class="num">${val(steps)}</td><td class="num emphasis">${val(r.points)}</td></tr>`).join('');
+    content=`<div class="game-finish"><div id="game-feedback">
+        <p>${score===total*1000?'Perfect game!':'Final score'}</p><h2>${val(score)} <small>/ ${val(total*1000)}</small></h2></div>
+        <button class="primary" aria-describedby="game-feedback">Play again ${icon('arrow')}</button></div>
+      <div class="tablewrap"><table class="week-table" aria-label="Results by date"><thead><tr>
+        <th>Date</th><th class="num">Guess</th><th class="num">Actual</th><th class="num">Points</th>
+      </tr></thead><tbody>${rows}</tbody></table></div>`;
+  }else{
+    const {date,steps}=round;
+    const progress=rounds.map((r,i)=>`<i class="${r.result?'done':i===index?'current':''}"></i>`).join('');
+    const prompt=`<div class="game-progress"><span>Round ${index+1} of ${total}</span><div aria-hidden="true">${progress}</div>
+        <strong>${val(score)} pts</strong></div>
+      <div class="game-date" style="${monthStyle(date)}">${gameScene()}
+        <h2 id="game-day"><span>${S.show(date,{weekday:'long'})}</span>${S.show(date,{day:'numeric',month:'long',year:'numeric'})}</h2>
+      </div>`;
+    if(result){
+      const {value,difference,points}=result, error=Math.abs(difference);
+      const feedback=error===0?'Spot on!':`${val(error)} ${error===1?'step':'steps'} too ${difference>0?'high':'low'}`;
+      content=prompt+`<div class="game-result"><div id="game-feedback">
+          <h3>${val(steps)} ${steps===1?'step':'steps'} <span>+${val(points)} pts</span></h3>
+          <p>You guessed ${val(value)} · ${feedback}</p></div>
+        <button class="primary" aria-describedby="game-feedback">${index+1===total?'See results':'Next day'} ${icon('arrow')}</button></div>`;
+    }else{
+      content=prompt+`<div class="game-entry"><label for="guess-input">Your guess</label>
+        <div class="game-input"><input id="guess-input" type="text" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="Enter a number"
+          aria-describedby="game-day guess-error" required><span>steps</span></div>
+        <button class="primary">Check guess ${icon('arrow')}</button></div>
+        <p class="error" id="guess-error" role="alert"></p>`;
+    }
+  }
+  return `<div class="game-page">${title}<form id="guess-form" class="card">${content}</form>
+    <p class="game-rules">An exact guess earns 1,000 points. Every 10 steps off costs a point, rounded up. Scores stop at zero.</p></div>`;
+}
 function render(){
   if (!state.data)return;
   showCloudStatus();
   state.view=location.hash.slice(1);
-  const views={overview,weekly:weeklyPage,averages:averagesPage,log:dailyLog,compare:comparison,records:recordPage};
+  const views={overview,weekly:weeklyPage,averages:averagesPage,log:dailyLog,compare:comparison,records:recordPage,guess:guessPage};
   if(!Object.hasOwn(views,state.view))state.view='overview';
   for(const a of document.querySelectorAll('nav a')){if(a.hash==='#'+state.view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
   charts=[];
+  // A background refresh must not reset the question or interrupt a typed guess.
+  if(state.view==='guess' && $('guess-form'))return;
   $('main').innerHTML=views[state.view]();
   for(const box of document.querySelectorAll('[data-chart]'))bindChart(box,charts[+box.dataset.chart]);
   if($('month-choices'))$('month-choices').ontoggle=e=>{state.choicesOpen=e.target.open;};
@@ -553,11 +621,11 @@ async function readData(){
     const data=await StepCloud.read();
     if(!validHistory(data))throw Error('Invalid cloud history.');
     if(version===readVersion){
-      published=data;cloudOnline=true;
+      published=data;cloudOnline=true;liveHistory=data;
       try{deviceStorage?.setItem(cacheKey,JSON.stringify(data));}catch{}
     }
   }catch(error){
-    if(version===readVersion)cloudOnline=false;
+    if(version===readVersion){cloudOnline=false;liveHistory=null;}
     if(!published){
       let seed;
       try{seed=JSON.parse(deviceStorage?.getItem(cacheKey)||'null');}catch{}
@@ -685,8 +753,22 @@ $('remove').onclick=()=>{
   if(confirming){saveEntry(null);return;}
   confirming=true;$('remove').textContent='Confirm removal';$('entry-hint').textContent='Remove this entry from the log and recalculate the records?';
 };
+$('main').onsubmit=e=>{
+  if(e.target!==$('guess-form') || !game)return;
+  e.preventDefault();
+  const round=game.rounds[game.index];
+  if(!round)game=null;
+  else if(round.result)game.index++;
+  else if(!StepGame.guess(game,$('guess-input').value)){
+    $('guess-error').textContent='Enter a whole number of steps, such as 0 or 8,500.';
+    $('guess-input').focus();return;
+  }
+  $('main').innerHTML=guessPage();
+  ($('guess-input') || $('main').querySelector('button'))?.focus();
+};
 $('main').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.form?.id==='guess-form')return;
   if(b.dataset.shift){
     const picker=b.parentElement.querySelector('select');
     picker.selectedIndex-=Number(b.dataset.shift);
@@ -721,6 +803,7 @@ $('main').onclick=e=>{
 };
 $('main').onchange=e=>{
   const target=e.target;
+  if(target.form?.id==='guess-form')return;
   if(target.id==='average-year')averages.year=target.value;
   if(target.id==='average-end')averages.end=target.value;
   if(target.id==='week-date' && target.value && target.validity.valid){

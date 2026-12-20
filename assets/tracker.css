@@ -111,26 +111,91 @@ dialog{width:min(420px,calc(100% - 32px));border:1px solid var(--line);border-ra
 }
 .average-panel details { border-top:1px solid var(--line); margin-top:15px; padding:13px 0 0; }
 .average-panel details[open] summary { margin-bottom:12px; }
-@media(min-width:736px) and (max-width:1100px) {
+.play-link { display:flex; align-items:center; justify-content:center; gap:6px; color:var(--green); }
+.play-link svg { width:17px; height:17px; transform:rotate(-10deg); }
+@media(min-width:736px) and (max-width:1310px) {
   .top-inner { gap:12px; padding-inline:18px; }
   nav { gap:2px; }
   nav a { padding-inline:7px; }
 }
-@media(min-width:736px) and (max-width:880px) {
+@media(min-width:736px) and (max-width:1050px) {
   .top-inner { flex-wrap:wrap; height:auto; padding-top:12px; gap:6px; }
   nav { order:3; width:100%; padding-bottom:6px; justify-content:space-between; }
 }
 @media(max-width:670px) {
   .average-panel .chart text { font-size:13px; }
 }
-@media(max-width:550px) {
-  nav { display:grid; grid-template-columns:1fr minmax(max-content,1fr) 1fr; gap:2px; }
-  nav a { font-size:clamp(12px,3.5vw,13px); }
+@media(max-width:685px) {
+  nav { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:1px; }
+  nav a { font-size:clamp(11px,3.5vw,13px); grid-column:span 3; padding-inline:0; }
+  nav a[href="#compare"], .play-link { grid-column:span 5; }
+  nav a[href="#records"] { grid-column:span 2; }
 }
 @media(max-width:390px) {
+  .play-link svg { display:none; }
   .average-panel .chart-tooltip { font-size:11px; padding-inline:6px; }
 }
 @media(max-width:350px) {
   .brand { font-size:21px; gap:6px; }
   .average-picker select { font-size:12px; }
+}
+
+.game-page { max-width:850px; margin:12px auto 0; }
+#guess-form { padding:clamp(18px,3vw,30px); font-variant-numeric:tabular-nums; }
+.game-progress, .game-result, .game-finish { display:flex; align-items:center; justify-content:space-between; gap:14px; }
+.game-progress { font-weight:650; font-size:14px; margin-bottom:20px; }
+.game-progress strong, .game-result h3 span {
+  background:var(--soft); color:var(--green); padding:5px 12px; border-radius:30px;
+  font-size:14px; font-weight:650; letter-spacing:0; white-space:nowrap;
+}
+.game-progress div { display:flex; flex:1; max-width:210px; gap:5px; }
+.game-progress i { height:6px; border-radius:3px; background:var(--line); flex:1; }
+.game-progress .done { background:var(--green); }
+.game-progress .current { background:#88c556; }
+.game-date {
+  isolation:isolate; position:relative; overflow:hidden; border-radius:13px;
+  display:flex; align-items:center; background:#123e34; color:white;
+  min-height:226px; padding:clamp(20px,3vw,38px);
+}
+.game-scene { position:absolute; z-index:-1; bottom:0; right:0; width:55%; }
+.game-date h2, .game-finish h2 { font-size:clamp(31px,4.5vw,48px); font-weight:700; letter-spacing:-.05em; }
+.game-date h2 span {
+  display:flex; align-items:center; gap:9px; margin-bottom:8px; color:#e6f2e9;
+  font-size:18px; font-weight:550; letter-spacing:0;
+}
+.game-date h2 span::before {
+  content:""; width:11px; height:11px; border-radius:50%;
+  background:var(--month-colour); box-shadow:0 0 0 3px #ffffff20;
+}
+.game-entry { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:7px 14px; align-items:end; }
+.game-entry, .game-result { margin-top:24px; }
+.game-entry label { grid-column:1/-1; font-size:14px; font-weight:650; }
+.game-input { position:relative; }
+.game-input input { width:100%; height:52px; border-radius:10px; font-size:19px; padding:10px 70px 10px 15px; }
+.game-input span { position:absolute; right:15px; top:50%; transform:translateY(-50%); color:var(--muted); pointer-events:none; }
+#guess-form .primary { height:52px; min-width:170px; font-size:15px; gap:12px; }
+#guess-error { margin-top:8px; font-size:14px; }
+.game-result h3 { display:flex; align-items:center; flex-wrap:wrap; gap:10px; font-size:26px; letter-spacing:-.8px; }
+.game-result p, .game-finish p, .game-rules { color:var(--muted); }
+.game-result p { margin-top:4px; }
+.game-finish { margin-bottom:22px; }
+.game-finish small { font-size:.55em; font-weight:550; letter-spacing:-.03em; color:var(--muted); }
+#guess-form .week-table td:last-child { width:auto; }
+.game-rules { font-size:13px; margin-top:16px; text-align:center; }
+@media(max-width:665px) {
+  .game-page { margin-top:0; }
+  .game-date { align-items:flex-start; min-height:220px; }
+  .game-date h2 { font-size:clamp(23px,6.8vw,34px); }
+  .game-date h2 span { font-size:16px; }
+  .game-scene { width:min(95%,280px); }
+  .game-entry { grid-template-columns:1fr; }
+  .game-entry .primary { margin-top:5px; }
+  .game-result, .game-finish { align-items:stretch; flex-direction:column; }
+  .game-result h3 { font-size:22px; }
+  .game-progress { gap:10px; font-size:13px; margin-bottom:15px; }
+  .game-progress div { max-width:110px; gap:3px; }
+  .game-progress strong { padding-inline:8px; font-size:13px; }
+  .game-rules { text-align:left; }
+  #guess-form table { font-size:12px; }
+  #guess-form th, #guess-form td { padding:11px 3px; }
 }

@@ -4,12 +4,14 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#153f37"><title>StepTracker</title>
   <meta name="description" content="Explore daily step counts, monthly averages, streaks and personal records.">
-  <link rel="icon" href="assets/favicon.svg"><link rel="stylesheet" href="assets/tracker.css?v=averages-1">
+  <link rel="icon" href="assets/favicon.svg"><link rel="stylesheet" href="assets/tracker.css?v=guess-1">
 </head>
 <body>
   <header class="topbar"><div class="top-inner">
     <a href="#overview" class="brand"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span>StepTracker</a>
-    <nav aria-label="Main navigation"><a href="#overview">Overview</a><a href="#weekly">Weekly</a><a href="#averages">Averages</a><a href="#log">Daily log</a><a href="#compare">Compare months</a><a href="#records">Records</a></nav>
+    <nav aria-label="Main navigation"><a href="#overview">Overview</a><a href="#weekly">Weekly</a><a href="#averages">Averages</a><a href="#log">Daily log</a><a href="#compare">Compare months</a><a href="#records">Records</a>
+      <a href="#guess" class="play-link" aria-label="Guess That Step"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="4" stroke="currentColor" stroke-width="1.6" fill="none"/><path fill="currentColor" d="M5 5h3v3H5zM8.5 8.5h3v3h-3zM12 12h3v3h-3z"/></svg><span>Guess That Step</span></a>
+    </nav>
     <button id="add" class="primary"><span aria-hidden="true">＋</span> Log steps</button>
   </div></header>
   <div id="cloud-status" class="sync-status" role="status" hidden></div>
@@ -31,6 +33,6 @@
     <p id="device-error" class="error" role="alert"></p><button type="button" class="primary" id="device-action">Check connection</button>
   </dialog>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script src="assets/stats.js?v=averages-1"></script><script src="assets/cloud.js"></script><script src="assets/tracker.js?v=averages-1"></script>
+  <script src="assets/stats.js?v=averages-1"></script><script src="assets/cloud.js"></script><script src="assets/guess.js?v=1"></script><script src="assets/tracker.js?v=guess-1"></script>
 </body>
 </html>
