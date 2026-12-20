@@ -1,9 +1,19 @@
 // Each game uses a snapshot of completed days from a successful Cloudflare read.
 const StepGame = (() => {
+  const otherYearsChance = 0.2;
+
   function start(history, today, random = Math.random) {
-    const dates = Object.keys(history).filter(date => date < today);
+    const preferred = [], other = [];
+    for (const date of Object.keys(history)) {
+      if (date >= today) continue;
+      if (date.startsWith('2025-') || date.startsWith('2026-')) preferred.push(date);
+      else other.push(date);
+    }
     const rounds = [];
-    while (dates.length && rounds.length < 5) {
+    while ((preferred.length || other.length) && rounds.length < 5) {
+      // Choose the group first so adding more historical records won't dilute the bias.
+      const useOther = !preferred.length || (other.length && random() < otherYearsChance);
+      const dates = useOther ? other : preferred;
       const [date] = dates.splice(Math.floor(random() * dates.length), 1);
       rounds.push({date, steps: history[date]});
     }
