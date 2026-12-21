@@ -88,6 +88,20 @@ with sync_playwright() as playwright:
     assert "1 Jan 2027" in page.locator(".chart-tooltip").inner_text()
     page.set_viewport_size({"width": 375, "height": 812})
     assert legend.evaluate("el => el.scrollWidth <= el.clientWidth")
+
+    # The latest outright record is 15 January. Its badge expires even if the log stops.
+    badge = page.locator("table .pill")
+    latest = page.locator("td").filter(has_text="15 Jan 2027")
+    for day, visible in [
+        ("2027-01-14", False), ("2027-01-15", True),
+        ("2027-02-14", True), ("2027-02-15", False),
+    ]:
+        page.clock.set_fixed_time(day + "T12:00:00Z")
+        page.evaluate("render()")
+        assert latest.count() == 1
+        assert badge.count() == int(visible), day
+        assert latest.locator(".pill").all_text_contents() == (["New"] if visible else [])
+
     assert not errors, errors
     browser.close()
     print("New Year checks passed")

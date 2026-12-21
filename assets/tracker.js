@@ -359,7 +359,12 @@ function recordPage(){
   const tabs=`<div class="tabs" aria-label="Record type">${[['dates','Date records'],['top','Top 30 days'],['periods','Periods & streaks']].map(([v,label])=>`<button data-records="${v}" aria-pressed="${mode===v}" class="${mode===v?'active':''}">${label}</button>`).join('')}</div>`;
   let contents='';
   if (mode==='dates'){
-    const winnersTable=`<div class="tablewrap"><table><thead><tr><th>Day of month</th><th class="num">Record</th><th>Set on</th></tr></thead><tbody>${d.records.map((w,i)=>`<tr><td>${ordinal(i+1)}</td><td class="num emphasis">${val(w[0]?.steps)}</td><td>${w.map(r=>monthDate(r.date)+(r.date===d.newestDateRecord?' <span class="pill" title="Most recently set day-of-month record">New</span>':'')).join(', ')||'—'}</td></tr>`).join('')}</tbody></table></div>`;
+    const today=S.today();
+    const newest=d.newestDateRecord;
+    const badgeDate=newest && newest>=S.add(today,-30) && newest<=today ? newest : null;
+    const setOn=({date})=>monthDate(date)+(date===badgeDate
+      ? ' <span class="pill" title="Latest day-of-month record set in the last 31 days">New</span>' : '');
+    const winnersTable=`<div class="tablewrap"><table><thead><tr><th>Day of month</th><th class="num">Record</th><th>Set on</th></tr></thead><tbody>${d.records.map((w,i)=>`<tr><td>${ordinal(i+1)}</td><td class="num emphasis">${val(w[0]?.steps)}</td><td>${w.map(setOn).join(', ')||'—'}</td></tr>`).join('')}</tbody></table></div>`;
     const fills=new Map();
     const years=new Set();
     function recordFill(year,colour){
